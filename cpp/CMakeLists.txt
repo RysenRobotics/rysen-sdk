@@ -3,6 +3,21 @@ project(rysen_examples LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+find_package(Threads REQUIRED)
+option(RYSEN_DEMO_SIMULATION_ONLY "Build fixed-action MuJoCo examples without the SDK" OFF)
+set(RYSEN_SDK_ROOT "" CACHE PATH "Public SDK installation containing include/ and lib/")
+
+if (RYSEN_DEMO_SIMULATION_ONLY)
+    foreach(example_name ok grasp grip pinch twist)
+        add_executable(${example_name} "${example_name}.cpp")
+        target_compile_definitions(${example_name} PRIVATE RYSEN_DEMO_SIMULATION_ONLY)
+        target_link_libraries(${example_name} PRIVATE Threads::Threads)
+        set_target_properties(${example_name} PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+    endforeach()
+    # The original API example has no simulation adapter and still needs the SDK.
+    return()
+endif()
 
 # 选择 SDK
 # 情况 1：作为顶层 SDK 工程的子目录构建，直接复用现有的 rysen_sdk 目标
@@ -17,7 +32,10 @@ if (TARGET rysen_sdk)
     set(_SDK_INCLUDE_DIRS "${CMAKE_SOURCE_DIR}/include")
 else()
     # 使用根目录下打包好的 SDK
-    set(_LOCAL_SDK_INC_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../rysen_sdk/include")
+    if (NOT RYSEN_SDK_ROOT)
+        set(RYSEN_SDK_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../rysen_sdk")
+    endif()
+    set(_LOCAL_SDK_INC_DIR "${RYSEN_SDK_ROOT}/include")
     
     # --- 智能架构路由开始 ---
     execute_process(
@@ -28,10 +46,10 @@ else()
 
     if(SYSTEM_ARCH MATCHES "x86_64")
         message(STATUS "🚗 Detected x86_64 architecture. Using PC libraries.")
-        set(_LOCAL_SDK_LIB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../rysen_sdk/lib/x86_64")
+        set(_LOCAL_SDK_LIB_DIR "${RYSEN_SDK_ROOT}/lib/x86_64")
     elseif(SYSTEM_ARCH MATCHES "aarch64" OR SYSTEM_ARCH MATCHES "arm64")
         message(STATUS "🍓 Detected ARM64 architecture. Using Raspberry Pi libraries.")
-        set(_LOCAL_SDK_LIB_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../rysen_sdk/lib/aarch64")
+        set(_LOCAL_SDK_LIB_DIR "${RYSEN_SDK_ROOT}/lib/aarch64")
     else()
         message(FATAL_ERROR "❌ Unsupported architecture: ${SYSTEM_ARCH}")
     endif()
@@ -61,10 +79,10 @@ else()
             set(_SDK_RPATH "${_ABS_LOCAL_LIB}")
             message(STATUS "Found Rysen SDK (local examples/cpp package): ${_LOCAL_SO}")
         else()
-            message(FATAL_ERROR "librysen_sdk.so not found under examples/cpp/rysen_sdk/lib")
+            message(FATAL_ERROR "librysen_sdk.so not found under ${_LOCAL_SDK_LIB_DIR}")
         endif()
     else()
-        message(FATAL_ERROR "Local rysen_sdk package not found. Expected include and lib under examples/cpp/rysen_sdk/{include,lib}")
+        message(FATAL_ERROR "Public SDK not found under ${RYSEN_SDK_ROOT}. Set RYSEN_SDK_ROOT to an installation with include/ and lib/<architecture>/.")
     endif()
 endif()
 
@@ -89,6 +107,7 @@ foreach(example_source ${EXAMPLE_SOURCES})
 
     target_link_libraries(${example_name} PRIVATE
         ${_SDK_TARGET}
+        Threads::Threads
     )
 
     # 让可执行程序在构建目录下运行时也能找到 .so

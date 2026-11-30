@@ -191,3 +191,8 @@ if (sdk.GetHandSensorImage(tactile_image) == ErrorCode::ERROR_CODE_OK) {
 - Python API: Refer to `../python/README.md`
 - ROS2 Interface: Refer to `../ros2/rysen_apexhand/README.md`
 - Main example directory: Refer to `../README.md`
+## Fixed-action demonstrations
+
+`ok.cpp`, `grasp.cpp`, `grip.cpp`, `pinch.cpp`, and `twist.cpp` are standalone
+left-hand demonstrations with public SDK and MuJoCo backends.
+See [build, hardware, and simulation instructions](../FIXED_ACTIONS.md).

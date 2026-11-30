@@ -1002,23 +1002,22 @@ void RysenApexHandNode::OnMoveJControlFollowCommand(HandInstance* hand,
     return;
   }
 
-    std::vector<rysen::JointControlParam> commands;
-    commands.reserve(msg->name.size());
-    for (size_t i = 0; i < msg->name.size(); ++i) {
-        auto it = joint_name_to_id_map_.find(msg->name[i]);
-        if (it == joint_name_to_id_map_.end()) {
-            RCLCPP_WARN(this->get_logger(), "Unknown joint name: %s, skipping",
-                        msg->name[i].c_str());
-            continue;
-        }
-        rysen::JointControlParam cmd;
-        cmd.joint_id = it->second;
-        cmd.position = msg->position[i];
-        cmd.velocity = has_velocity ? msg->velocity[i] : 0.0;
-        // effort carries the target acceleration.
-        cmd.acceleration = has_effort ? msg->effort[i] : 0.0;
-        commands.push_back(cmd);
+  std::vector<rysen::JointControlParam> commands;
+  commands.reserve(msg->name.size());
+  for (size_t i = 0; i < msg->name.size(); ++i) {
+    auto it = joint_name_to_id_map_.find(msg->name[i]);
+    if (it == joint_name_to_id_map_.end()) {
+      RCLCPP_WARN(this->get_logger(), "Unknown joint name: %s, skipping", msg->name[i].c_str());
+      continue;
     }
+    rysen::JointControlParam cmd;
+    cmd.joint_id = it->second;
+    cmd.position = msg->position[i];
+    cmd.velocity = has_velocity ? msg->velocity[i] : 0.0;
+    // effort carries the target acceleration.
+    cmd.acceleration = has_effort ? msg->effort[i] : 0.0;
+    commands.push_back(cmd);
+  }
 
   if (commands.empty()) {
     RCLCPP_WARN(this->get_logger(), "No valid joints found in MoveJControlFollowCommand");

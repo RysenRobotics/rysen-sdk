@@ -1039,8 +1039,9 @@ class Rysen:
 
         ``position_rad`` [rad], ``velocity_rad_s`` [rad/s], and
         ``feedforward_torque_nm`` [N·m] are consumed together by the MIT
-        control thread. Feedforward torque is summed with optional friction
-        compensation.
+        control thread. Each velocity magnitude must not exceed the matching
+        current ``get_parameters().max_speed`` limit. Feedforward torque is
+        summed with optional friction compensation.
         """
         if not isinstance(reference, MITReference):
             return ErrorCode.ERROR_CODE_INVALID_ARGUMENT

@@ -79,24 +79,6 @@ The currently supported connection type is `ConnectionType::CONNECTION_TYPE_ETHE
 
 Optionally configure SDK command limits with `SetMax*`, then send position-control commands.
 
-### Fixed joint software limits
-
-The following fixed SDK position software limits are in rad. Endpoints are allowed, and the limits cannot be changed through the public API. They constrain control targets in the SDK; they are not hardware-reachable physical limits or encoder-feedback bounds. For example, feedback at a hard stop may lie slightly outside this range.
-
-| `JointId` | Minimum | Maximum |
-|---|---:|---:|
-| `JOINT_ID_THUMB_J0` | 0.0 | 1.5708 |
-| `JOINT_ID_THUMB_J1` | -0.1745 | 1.0470 |
-| `JOINT_ID_THUMB_J2` | 0.0 | 1.3963 |
-| `JOINT_ID_THUMB_J3` | -0.3490 | 1.3963 |
-| `JOINT_ID_THUMB_J4` | -0.3490 | 1.3963 |
-| `JOINT_ID_INDEX_J0`, `JOINT_ID_MIDDLE_J0`, `JOINT_ID_RING_J0`, `JOINT_ID_PINKY_J0` | -0.4360 | 0.4360 |
-| `JOINT_ID_INDEX_J1`, `JOINT_ID_MIDDLE_J1`, `JOINT_ID_RING_J1`, `JOINT_ID_PINKY_J1` | -0.3490 | 1.5708 |
-| `JOINT_ID_INDEX_J2`, `JOINT_ID_MIDDLE_J2`, `JOINT_ID_RING_J2`, `JOINT_ID_PINKY_J2` | -0.0873 | 1.7453 |
-| `JOINT_ID_INDEX_J3`, `JOINT_ID_MIDDLE_J3`, `JOINT_ID_RING_J3`, `JOINT_ID_PINKY_J3` | -0.0873 | 1.7453 |
-
-For an out-of-range target, `MoveJoint`, `StartMITControl`, and `UpdateMITReference` reject the request and return `OUT_OF_RANGE`. `MoveJPositionFollow` and `MoveJControlFollow` clamp the target to the table above and return `OUT_OF_RANGE`; callers should still treat that return value as a failure and correct subsequent targets.
-
 | API | Input structure / fields | Behavior |
 |---|---|---|
 | `SetMaxJointSpeed(items)` | `MaxJointSpeed{joint_id, speed}` | Maximum velocity per joint, in rad/s. |
@@ -126,16 +108,16 @@ if (hand.StartMITControl(config) == rysen::ErrorCode::ERROR_CODE_OK) {
 
 | API | Arguments | Description |
 |---|---|---|
-| `StartMITControl(config)` | `MITConfig` | Starts MIT. `gains` is the initial `MITGains`; `mit_presets::RecommendedConfig()` is available. Returns `OUT_OF_RANGE` if any axis stiffness exceeds twice its corresponding recommended stiffness. |
-| `UpdateMITReference(reference)` | `MITReference` | Atomically updates the 16-axis `position_rad`, `velocity_rad_s`, and `feedforward_torque_nm`. |
-| `UpdateMITGains(gains)` | `MITGains` | Atomically updates the 16-axis `stiffness_nm_per_rad` and `damping_nm_s_per_rad`. Returns `OUT_OF_RANGE` if any axis stiffness exceeds twice its corresponding recommended stiffness; no axis is updated. |
+| `StartMITControl(config)` | `MITConfig` | Starts MIT. `gains` is the initial `MITGains`; `mit_presets::RecommendedConfig()` is available. |
+| `UpdateMITReference(reference)` | `MITReference` | Atomically updates the 16-axis `position_rad`, `velocity_rad_s`, and `feedforward_torque_nm`. Each velocity magnitude must not exceed its current `GetParameters().max_speed` limit. |
+| `UpdateMITGains(gains)` | `MITGains` | Atomically updates the 16-axis `stiffness_nm_per_rad` and `damping_nm_s_per_rad`. |
 | `StopMITControl(mode)` | `DISABLE` or `HOLD_POSITION` | `DISABLE` disables the hand; `HOLD_POSITION` transitions to position control at the current pose. |
-| `GetMITControlState(state)` | Output `MITControlState` | Reads SDK-side state, reference/gain sequence numbers, and recent mode information. |
+| `GetMITControlState(state)` | Output `MITControlState` | Reads SDK-side state, reference/gain sequence numbers, and recent mode information. Returns `COMM_ERROR` and clears the output while disconnected. |
 
 `MITConfig` fields:
 
-- `reference.position_rad`, `reference.velocity_rad_s`, `reference.feedforward_torque_nm`: target position (rad), target velocity (rad/s), and user feedforward joint torque (N·m), respectively; all are 16-element arrays. Feedforward torque is added directly to the PD output, followed by optional friction compensation. It is not scaled by the startup Kp/Kd ramp; applications must smooth feedforward-torque discontinuities themselves.
-- `gains`: stiffness (N·m/rad) and damping (N·m·s/rad), both 16-element arrays. Each axis stiffness must not exceed twice its corresponding value in `mit_presets::kRecommendedGains`; an out-of-range value returns `OUT_OF_RANGE` and is not clamped.
+- `reference.position_rad`, `reference.velocity_rad_s`, `reference.feedforward_torque_nm`: target position (rad), target velocity (rad/s), and user feedforward joint torque (N·m), respectively; all are 16-element arrays. Each target-velocity magnitude is limited by the corresponding current 21-joint entry returned by `GetParameters().max_speed`; exceeding it rejects the complete update with `OUT_OF_RANGE`. Feedforward torque is added directly to the PD output, followed by optional friction compensation. It is not scaled by the startup Kp/Kd ramp; applications must smooth feedforward-torque discontinuities themselves.
+- `gains`: stiffness (N·m/rad) and damping (N·m·s/rad), both 16-element arrays.
 - `friction_compensation`: `DISABLED` or `CALIBRATED_MLP` (default).
 - `friction_gain`: scaling factor for friction feedforward.
 - `gain_ramp_duration_ms`: gain-ramp duration at startup; 200 ms by default.

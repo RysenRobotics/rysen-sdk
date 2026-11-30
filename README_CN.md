@@ -4,13 +4,16 @@
 
 # 🦾 Rysen ApexHand SDK
 
+固定动作案例（OK、抓、握、三指捏合、连续旋盖）的 C++ / Python 版本、构建和仿真方法见
+[固定动作示例](FIXED_ACTIONS_CN.md)。
+
 本仓库提供 Rysen Apexhand 的库文件（包含 x86_64 架构和 aarch64 架构）以及提供 C++、Python 和 ROS2 三种使用方式的操作示例，演示怎么使用 sdk 的 API。
 
 > 🚨 **出厂默认 IP 地址重要提示 (必看)**：
 > * **右手**: `192.168.0.103`
 > * **左手**: `192.168.0.102`
 >
-> *下文所有的示例代码均默认以**右手 (`192.168.0.103`)** 为例。如果您购买的是左手，请在运行测试命令时，将对应的 IP 替换为 `192.168.0.102`。*
+> *下文通用示例以**右手 (`192.168.0.103`)** 为例；固定动作案例适用于**左手**。如果您购买的是左手，请在运行测试命令时，将对应的 IP 替换为 `192.168.0.102`。*
 
 ## ⚙️ 前置要求
 
@@ -246,8 +249,8 @@ ros2 run rysen_apexhand rysen_apexhand_ros_example_node_exe --ip 192.168.0.103
 > 📖 **详细说明请参考**：
 > * [ros2/rysen_apexhand_msgs/README.md](ros2/rysen_apexhand_msgs/README.md) - 消息和服务定义
 > * [ros2/rysen_apexhand/README.md](ros2/rysen_apexhand/README.md) - ROS2 节点使用说明
->
->
+> 
+> 
 
 ---
 
@@ -259,8 +262,8 @@ ros2 run rysen_apexhand rysen_apexhand_ros_example_node_exe --ip 192.168.0.103
 > 请按照以下步骤，将您的宿主机有线网卡配置到 192.168.0.x 网段：
 > 将机械手通过网线物理连接至主机的有线网口。
 > 1. 打开 Ubuntu 的 设置 (Settings) -> 网络 (Network) -> 找到您的 有线连接 (Wired) 并点击齿轮设置图标。
->
->
+> 
+> 
 > 2. 切换到 IPv4 标签页。
 > 3. 将 IPv4 方法从“自动(DHCP)”更改为 手动 (Manual)。
 > 4. 在地址栏中填入以下信息：
@@ -269,7 +272,7 @@ ros2 run rysen_apexhand rysen_apexhand_ros_example_node_exe --ip 192.168.0.103
 > 5. 点击右上角的“应用 (Apply)”，然后关闭并重新打开网络开关使设置生效。
 >
 >
-
+                   
 **注意事项**:
 1. 确保机器人和主机在同一网络中。
 2. 防火墙允许相关端口通信。

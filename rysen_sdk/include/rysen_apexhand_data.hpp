@@ -215,6 +215,8 @@ using MITDofValues = std::array<double, kMITDofCount>;
 // indexed by MITDof, never by MotorId or protocol slot.
 struct MITReference {
   MITDofValues position_rad{};
+  // Each magnitude is limited by the corresponding 21-joint entry in
+  // Rysen::GetParameters().max_speed (configured by SetMaxJointSpeed).
   MITDofValues velocity_rad_s{};
   // Additive joint-space torque applied after the PD terms. Unit: N m.
   // This user-supplied value is independent of, and summed with, optional
@@ -232,7 +234,7 @@ struct MITGains {
 
 enum class FrictionCompensationMode : uint8_t {
   DISABLED = 0,
-   CALIBRATED_MLP= 1,
+  CALIBRATED_MLP = 1,
 };
 
 // The controller starts from the measured posture and ramps its gains from
@@ -256,17 +258,16 @@ struct MITConfig {
 // APIs allow stiffness up to twice the corresponding recommended value.
 namespace mit_presets {
 
-inline constexpr MITGains kRecommendedGains = {
-    {{0.6, 0.6, 0.8, 0.4,  // Thumb CMC ABD, ROT, FLEX, MCP FLEX
-      0.6, 0.8, 0.3,       // Index MCP ABD, FLEX, PIP FLEX
-      0.5, 0.8, 0.3,       // Middle MCP ABD, FLEX, PIP FLEX
-      0.5, 0.8, 0.3,       // Ring MCP ABD, FLEX, PIP FLEX
-      0.5, 0.8, 0.3}},     // Little MCP ABD, FLEX, PIP FLEX
-    {{0.012, 0.012, 0.006, 0.0095,  // Thumb CMC ABD, ROT, FLEX, MCP FLEX
-      0.025, 0.035, 0.015,           // Index MCP ABD, FLEX, PIP FLEX
-      0.025, 0.035, 0.015,           // Middle MCP ABD, FLEX, PIP FLEX
-      0.025, 0.035, 0.015,           // Ring MCP ABD, FLEX, PIP FLEX
-      0.025, 0.035, 0.015}}};        // Little MCP ABD, FLEX, PIP FLEX
+inline constexpr MITGains kRecommendedGains = {{{0.6, 0.6, 0.8, 0.4,           // Thumb CMC ABD, ROT, FLEX, MCP FLEX
+                                                 0.6, 0.8, 0.3,                // Index MCP ABD, FLEX, PIP FLEX
+                                                 0.5, 0.8, 0.3,                // Middle MCP ABD, FLEX, PIP FLEX
+                                                 0.5, 0.8, 0.3,                // Ring MCP ABD, FLEX, PIP FLEX
+                                                 0.5, 0.8, 0.3}},              // Little MCP ABD, FLEX, PIP FLEX
+                                               {{0.012, 0.012, 0.006, 0.0095,  // Thumb CMC ABD, ROT, FLEX, MCP FLEX
+                                                 0.025, 0.035, 0.015,          // Index MCP ABD, FLEX, PIP FLEX
+                                                 0.025, 0.035, 0.015,          // Middle MCP ABD, FLEX, PIP FLEX
+                                                 0.025, 0.035, 0.015,          // Ring MCP ABD, FLEX, PIP FLEX
+                                                 0.025, 0.035, 0.015}}};       // Little MCP ABD, FLEX, PIP FLEX
 
 inline MITConfig RecommendedConfig() {
   MITConfig config;

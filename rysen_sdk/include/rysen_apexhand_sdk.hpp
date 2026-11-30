@@ -384,12 +384,16 @@ class RYSEN_API Rysen {
   /// mit_presets::kRecommendedGains stiffness.
   ErrorCode StartMITControl(const MITConfig& config);
   /// Atomically updates 16 MITDof position [rad], velocity [rad/s], and
-  /// additive feedforward torque [N m] references.
+  /// additive feedforward torque [N m] references. Each velocity magnitude
+  /// must not exceed the corresponding current limit returned by
+  /// GetParameters().max_speed; otherwise returns OUT_OF_RANGE.
   ErrorCode UpdateMITReference(const MITReference& reference);
   /// Returns OUT_OF_RANGE if any stiffness exceeds twice the matching
   /// mit_presets::kRecommendedGains stiffness.
   ErrorCode UpdateMITGains(const MITGains& gains);
+  /// Returns INVALID_ARGUMENT for values other than DISABLE and HOLD_POSITION.
   ErrorCode StopMITControl(MITStopMode stop_mode = MITStopMode::DISABLE);
+  /// Returns COMM_ERROR and clears state when the device is not connected.
   ErrorCode GetMITControlState(MITControlState& state) const;
 
   /**

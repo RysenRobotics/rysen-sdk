@@ -1,5 +1,9 @@
 # Rysen ApexHand SDK Python
 
+Standalone left-hand demonstrations are available in `ok.py`, `grasp.py`,
+`grip.py`, `pinch.py`, and `twist.py`. They default to MuJoCo; `--real` selects
+the SDK backend. See [fixed-action instructions](../FIXED_ACTIONS.md).
+
 This directory contains the delivered Python facade for the Rysen ApexHand SDK.
 The public class is `Rysen`; its methods use `snake_case` and return an
 `ErrorCode` unless the method documentation states otherwise.

@@ -4,13 +4,16 @@
 
 # 🦾 Rysen ApexHand SDK
 
+Fixed-action examples (OK, grasp, grip, three-finger pinch, and continuous turning)
+are available in C++ and Python. See [fixed-action examples](FIXED_ACTIONS.md).
+
 This repository provides library files for Rysen ApexHand (including x86_64 and aarch64 architectures) as well as operation examples using C++, Python, and ROS2, demonstrating how to use the SDK's APIs.
 
 > 🚨 **Important Note on Default IP Addresses (Must Read)**：
 > * **Right Hand**: `192.168.0.103`
 > * **Left Hand**: `192.168.0.102`
 >
-> *All example codes below use the **Right Hand (`192.168.0.103`)** by default. If you purchased the Left Hand, replace the corresponding IP with `192.168.0.102` when running test commands.*
+> *The general examples below use the **Right Hand (`192.168.0.103`)** by default; the fixed-action examples are for the **left hand**. If you purchased the Left Hand, replace the corresponding IP with `192.168.0.102` when running test commands.*
 
 ## 📁 Repository Structure
 
