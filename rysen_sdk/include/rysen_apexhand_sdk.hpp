@@ -26,11 +26,6 @@
 #define RYSEN_API
 #endif
 
-// Forward declaration (ControlCommand is defined in apexhand_controller.hpp)
-namespace rysen {
-class ApexHandController;
-}
-
 namespace rysen {
 /**
  * @brief Get Motor States Callback object
@@ -53,7 +48,7 @@ using GetJointStatesCallback = std::function<void(const JointStates& p_joint_sta
 /**
  * @brief Hardware Error Event Callback object
  *  硬件错误事件回调函数
- * @param hardware_errors 硬件错误码（设备及各手指的错误码）
+ * @param hardware_errors 设备的原始硬件错误码快照。
  */
 using HardwareErrorEventCallback = std::function<void(const HardwareErrorCodes& p_hardware_errors)>;
 
@@ -74,8 +69,26 @@ class RYSEN_API Rysen {
    * @param type 连接类型
    * @return true 连接成功
    * @return false 连接失败
+   * @note 一个 Rysen 实例已经连接时，不能直接改连另一地址或连接类型；请先调用 Disconnect()。
    */
   ErrorCode Connect(const std::string& address, ConnectionType type = ConnectionType::CONNECTION_TYPE_ETHERNET);
+  /**
+   * @brief 升级整手固件包。
+   *
+   * 此接口不依赖设备连接，请在设备未连接状态调用此接口。
+   * 调用期间设备会多次重启；请确保没有其他程序或 SDK 实例正在连接、控制该手。
+   * file_path 必须是官方 OTA .bin 包。若包含控制板或 Hub 固件，文件名必须带
+   * DVT1-3 或 DVT1-4。
+   *
+   * @param ip_address 灵巧手 IPv4 地址。
+   * @param file_path 官方整手 OTA 固件包路径。
+   * @return ERROR_CODE_OK 表示所有实际在线、适用的模块均已升级并完成版本复核。
+   *         ERROR_CODE_INVALID_ARGUMENT 表示 IP、文件或包格式无效；
+   *         ERROR_CODE_CONFIG_ERROR 表示包与设备 DVT 硬件不匹配，或设备方向无效；
+   *         ERROR_CODE_TIMEOUT、ERROR_CODE_COMM_ERROR、ERROR_CODE_HARDWARE_ERROR
+   *         分别表示升级通信超时、通信失败或设备拒绝/版本复核失败。
+   */
+  ErrorCode FirmwareUpdate(const std::string& ip_address, const std::string& file_path);
   /**
    * @brief Configure the host control-frame and data-receive frequency.
    *
@@ -218,15 +231,25 @@ class RYSEN_API Rysen {
    */
   ErrorCode MoveJoint(const std::vector<JointControlParam>& p_commands);
   /**
-   * @brief Get the Hardware Error Code object
-   *  获取硬件错误码
-   *  检查硬件错误码（设备及各手指的错误码），如果检测到错误则触发错误回调
-   * @return ErrorCode 错误码，ERROR_CODE_OK 表示无错误，ERROR_CODE_HARDWARE_ERROR
-   * 表示检测到硬件错误
+   * @brief 通过返回的错误码查询当前是否存在阻断性硬件故障
+   *
+   * 阻断性硬件故障由硬件错误码判断，部分硬件错误码不被SDK视为阻断性硬件故障；
+   * 如需获取具体硬件错误码，请注册 RegisterHardwareErrorEventCallback 回调。
+   *
+   * @return ERROR_CODE_OK 表示没有阻断性硬件故障；
+   * 返回 ERROR_CODE_HARDWARE_ERROR表示存在阻断性硬件故障。
    */
   ErrorCode GetHardwareErrorCode();
   /**
    * @brief 注册硬件错误事件回调函数
+   *
+   * 通过此回调获取原始硬件错误码。回调参数中的
+   * HardwareErrorCodes::thumb_error_code 至 HardwareErrorCodes::little_error_code
+   * 分别对应五个手指的64位硬件错误码。
+   *
+   * bit55（线长异常）和 bit56（电机温度降额）属于非阻断性状态：它们仍会通过
+   * 此回调在硬件错误码中上报，但 GetHardwareErrorCode() 不会因此返回 ERROR_CODE_HARDWARE_ERROR。
+   * 其余错误位会使 GetHardwareErrorCode() 返回 ERROR_CODE_HARDWARE_ERROR。
    *
    * @param cb 硬件错误事件回调函数
    * @return ErrorCode 错误码，ERROR_CODE_OK 表示注册成功；空句柄返回
@@ -272,9 +295,11 @@ class RYSEN_API Rysen {
   /**
    * @brief Get the latest firmware-applied per-finger runtime limits.
    *
-   * The torque limit is reported in percent.  The firmware velocity limit is
-   * converted to rad/s.  For firmware older than protocol 3.2.10, each
-   * FingerRuntimeLimits::valid is false.
+   * The torque limit is reported in percent and the firmware velocity limit
+   * is converted to rad/s.  This API returns ERROR_CODE_FIRMWARE_UNSUPPORTED
+   * when the connected firmware does not provide runtime limits.  The
+   * retained FingerRuntimeLimits::valid member is for source compatibility
+   * only; callers must use this function's return value instead.
    */
   ErrorCode GetHandRuntimeLimits(HandRuntimeLimits& p_limits) const;
   /**
@@ -320,27 +345,36 @@ class RYSEN_API Rysen {
   /**
    * @brief Get the Hand Sensor Image object
    *  获取手传感器图像
+   *
+   * @deprecated 此接口保留固件 3.3.6 之前设备使用的 0--255 相对切向力语义。固件 3.3.6
+   * 及以后设备请改用 GetHandTactileImage()；本接口将在未来版本废弃。
    * @param p_image 输出参数，手传感器图像，不允许修改
    * @return ErrorCode 错误码，ERROR_CODE_OK 表示成功
    */
   ErrorCode GetHandSensorImage(HandSensorImage& p_image) const;
 
   /**
-   * @brief 开始触觉标定（法向力零偏 + 切向力 Bias）
+   * @brief 获取整手触觉图像。
    *
-   * 调用期间请保持全部触觉区域不受力。本调用阻塞约 200 ms；SDK
-   * 的控制和数据接收线程不会被阻塞。它复用连接期间的已接收触觉缓存，并在短
-   * 窗口内收集噪声样本。只有返回 ERROR_CODE_OK 时，新标定结果才已完成并生效；
-   * ERROR_CODE_TIMEOUT 表示标定观察期内未收集到可用触觉样本。
+   * 指尖切向力大小的单位为 N。SDK 在连接时确认当前在线的全部指尖均支持切向力以 N 显示后即可使用；
+   * 否则返回 ERROR_CODE_FIRMWARE_UNSUPPORTED。
+   * @return ErrorCode 错误码，ERROR_CODE_OK 表示成功
+   */
+  ErrorCode GetHandTactileImage(HandTactileImage& p_image) const;
+
+  /**
+   * @brief 开始触觉标定
    *
-   * 不应从 SDK 数据回调或客户高频控制循环中调用。
+   * 调用期间请保持全部触觉区域不受力。
+   *
+   * 不应从 SDK 数据回调或高频控制循环中调用。
    *
    * @return ErrorCode 标定的最终结果
    */
   ErrorCode StartTactileCalibration();
 
   /**
-   * @brief 清空触觉标定（法向力零偏 + 切向力 Bias）
+   * @brief 清空当前触觉标定
    *
    * @return ErrorCode 错误码
    */
@@ -358,7 +392,8 @@ class RYSEN_API Rysen {
    *  跟随关节位置控制
    * @param follow_param 目标关节位置 21个关节。MoveJPositionFollowParam::torque
    *        为兼容保留字段，当前版本不使用，不能用于力矩控制。
-   * @return ErrorCode 错误码。目标中任一关节 ID 非法时返回
+   * @return ErrorCode 错误码。目标位置越过机械限位时，SDK 会将目标
+   * 钳制到安全范围继续进行控制、限频输出 INFO 日志并继续执行，接口仍返回 ERROR_CODE_OK。关节 ID 非法时返回
    * ERROR_CODE_INVALID_ARGUMENT；其所属手指未使能时返回 ERROR_CODE_CONFIG_ERROR。
    */
   ErrorCode MoveJPositionFollow(const std::vector<MoveJPositionFollowParam>& p_follow_param);
@@ -368,7 +403,8 @@ class RYSEN_API Rysen {
    *  直接跟随关节控制指令下发（无平滑滤波 / tracker）
    * @param p_commands 关节控制参数：position(rad)、velocity(rad/s)、
    *                   acceleration(rad/s²)
-   * @return ErrorCode 错误码
+   * @return ErrorCode 错误码。目标位置越过机械限位时，SDK 会将目标
+   * 钳制到安全范围继续进行控制、限频输出 INFO 日志并继续执行，接口仍返回 ERROR_CODE_OK。
    */
   ErrorCode MoveJControlFollow(const std::vector<JointControlParam>& p_commands);
 

@@ -14,7 +14,7 @@ if (result == rysen::ErrorCode::ERROR_CODE_OK) {
 }
 ```
 
-Typical call sequence: `Connect` → read state / configure limits → enable or start a control mode → `Disconnect`.
+Typical control-session sequence: `Connect` → read state / configure limits → enable or start a control mode → `Disconnect`.
 
 ```cpp
 rysen::Rysen hand;
@@ -54,8 +54,10 @@ The currently supported connection type is `ConnectionType::CONNECTION_TYPE_ETHE
 | `CONFIG_ERROR` | The SDK or runtime environment does not meet a required configuration. |
 | `NOT_IMPLEMENTED` | This capability is not implemented in the current version. |
 | `URDF_ERROR` | The URDF path does not exist or the URDF could not be parsed. |
-| `HARDWARE_ERROR` | Firmware reported a hardware fault; use the hardware-error callback for detailed codes for all fingers. |
+| `HARDWARE_ERROR` | A blocking finger hardware fault is present. Register the hardware-error callback for runtime error details. |
 | `NETWORK_LATENCY_HIGH` | TCP latency check before `Connect` exceeded the threshold. |
+| `FIRMWARE_UNSUPPORTED` | The connected firmware does not implement the requested API feature. |
+| `SDK_UPDATE_REQUIRED` | The hand explicitly declares a newer generation protocol than this SDK supports. Upgrade the SDK before controlling the device. |
 
 ## 3. Connection, enablement, and configuration
 
@@ -75,7 +77,62 @@ The currently supported connection type is `ConnectionType::CONNECTION_TYPE_ETHE
 | `SetLogPath(path)` / `EnableLogging(enable)` | Log directory / switch | Configures SDK logging. |
 | `SetRobotModelFromURDF(path)` | URDF path | Can be called before or after connection; failure returns `URDF_ERROR`. |
 
-## 4. Position control and limits
+`Connect(address, type)` keeps the compatible, permissive behavior: a module problem is reported in the SDK log but
+does not prevent connection. A `Rysen` instance already connected to one address must be disconnected before it is
+used to connect another address.
+
+### Firmware compatibility at connection time
+
+`Connect()` is intentionally strict about the feedback layout, preventing a
+protocol-layout mismatch from being used for motion control. Historical
+firmware profiles remain supported when their known layout can be selected and
+validated.
+
+When `Connect()` returns `OTHER_ERROR`, do not send control commands. Read the
+SDK log for the selected and received layout: the device
+may be an older unsupported model. When it returns `SDK_UPDATE_REQUIRED`, the device explicitly declares a
+newer generation protocol; upgrade the SDK before controlling the device.
+
+## 4. Firmware update
+
+`FirmwareUpdate(ip_address, file_path)` upgrades an official full-hand OTA
+package. It opens an independent TCP/5857 OTA session: it does **not** call or
+require `Connect()`.
+
+Before writing, the SDK validates the OTA package and connected hand. A
+mismatch returns `CONFIG_ERROR` before the hand enters its bootloader. The SDK
+updates the applicable modules and verifies the result after reboot.
+
+> **Safety requirements:** Do not call `Connect()` first, and ensure no other
+> SDK instance, ROS node, or application is connected to the hand during an
+> update. The hand restarts during the operation. Use only an official `.bin`
+> package matching the DVT hardware variant. The SDK reads hand direction from
+> the connected Hub and uses it to select the safe module order; filename
+> `Left`/`Right` text is not an upgrade constraint.
+
+Minimal C++ example:
+
+```cpp
+#include <rysen_apexhand_sdk.hpp>
+
+int main() {
+  rysen::Rysen hand;
+  const auto result = hand.FirmwareUpdate(
+      "192.168.0.103",
+      "/path/to/HD101OTAPackage_Right_DVT1_4_Vx.y.z_<commit>.bin");
+  return result == rysen::ErrorCode::ERROR_CODE_OK ? 0 : 1;
+}
+```
+
+| Result | Recommended action |
+|---|---|
+| `OK` | The modules selected for upgrade rebooted and passed version verification. |
+| `INVALID_ARGUMENT` | Check the IPv4 address, `.bin` package path, required DVT filename marker, and package integrity. |
+| `CONFIG_ERROR` | Disconnect first, then use an OTA package matching the device DVT variant. |
+| `TIMEOUT` / `COMM_ERROR` | Keep power and Ethernet connected; inspect the SDK log before retrying. |
+| `HARDWARE_ERROR` | A module rejected an upgrade stage or did not report the expected version after reboot. Contact support with the SDK log. |
+
+## 5. Position control and limits
 
 Optionally configure SDK command limits with `SetMax*`, then send position-control commands.
 
@@ -86,12 +143,12 @@ Optionally configure SDK command limits with `SetMax*`, then send position-contr
 | `SetMaxFingerTorque(items)` | `MaxFingerTorque{finger_id, torque}` | Maximum torque ratio per finger, 0–100%. |
 | `GetParameters()` | None | Returns the current SDK limit parameters as `ParamInfo`. |
 | `MoveJoint(commands)` | `JointControlParam{joint_id, position, velocity, acceleration}` | Blocking position motion until completion or failure. |
-| `MoveJPositionFollow(params)` | `MoveJPositionFollowParam{id, position, torque}` | Non-blocking position follow; the SDK interpolates adjacent targets. `torque` is retained only for compatibility, has no effect, and cannot be used for torque control. |
-| `MoveJControlFollow(commands)` | List of `JointControlParam` | Non-blocking direct follow; position / velocity / acceleration are sent unchanged as position-control targets, without tracker smoothing. |
+| `MoveJPositionFollow(params)` | `MoveJPositionFollowParam{id, position, torque}` | Non-blocking position follow; the SDK interpolates adjacent targets. Positions beyond mechanical or thumb coupling limits are clamped, reported with a rate-limited INFO log, executed safely, and still return `OK`. `torque` is retained only for compatibility, has no effect, and cannot be used for torque control. |
+| `MoveJControlFollow(commands)` | List of `JointControlParam` | Non-blocking direct follow; position / velocity / acceleration are sent without tracker smoothing. Positions beyond mechanical or thumb coupling limits are clamped, reported with a rate-limited INFO log, executed safely, and still return `OK`. |
 
-Use `MoveJoint` for discrete point-to-point motions. Use `MoveJPositionFollow` or `MoveJControlFollow` when targets must be updated continuously. All position commands must remain within mechanical limits.
+Use `MoveJoint` for discrete point-to-point motions. Use `MoveJPositionFollow` or `MoveJControlFollow` when targets must be updated continuously. Applications should keep targets within mechanical limits; out-of-limit Follow targets are clamped by the SDK.
 
-## 5. MIT (joint-space compliant / impedance control)
+## 6. MIT (joint-space compliant / impedance control)
 
 MIT has an asynchronous control lifecycle. After `StartMITControl`, the SDK starts from the current measured pose and ramps gains from zero over `gain_ramp_duration_ms`; reference and gain updates are non-blocking.
 
@@ -124,15 +181,16 @@ if (hand.StartMITControl(config) == rysen::ErrorCode::ERROR_CODE_OK) {
 
 MIT arrays are indexed strictly by the `MITDof` enum: first `JOINT_ID_THUMB_J0` through `JOINT_ID_THUMB_J3`, then `JOINT_ID_INDEX_J0` through `JOINT_ID_INDEX_J2`, `JOINT_ID_MIDDLE_J0` through `JOINT_ID_MIDDLE_J2`, `JOINT_ID_RING_J0` through `JOINT_ID_RING_J2`, and `JOINT_ID_PINKY_J0` through `JOINT_ID_PINKY_J2`. `JOINT_ID_THUMB_J4`, `JOINT_ID_INDEX_J3`, `JOINT_ID_MIDDLE_J3`, `JOINT_ID_RING_J3`, and `JOINT_ID_PINKY_J3` cannot be controlled independently.
 
-## 6. Feedback access and callbacks
+## 7. Feedback access and callbacks
 
 | API | Successful output | Description |
 |---|---|---|
 | `GetJointStates(states)` | `JointStates` | Latest joint position, velocity, acceleration, and torque feedback. |
 | `GetMotorStates(states)` | `MotorStates` | Latest feedback for 16 motor temperatures and currents (mA). |
-| `GetHandRuntimeLimits(limits)` | `HandRuntimeLimits` | Per-finger torque-ratio and velocity limits actually applied by firmware. Each item has `valid=false` on firmware before 3.2.10. |
+| `GetHandRuntimeLimits(limits)` | `HandRuntimeLimits` | Per-finger torque-ratio and velocity limits actually applied by firmware. Check the API return value: `FIRMWARE_UNSUPPORTED` means the firmware does not provide these fields. |
 | `GetFingerTipForces(forces)` | `FingerTipForces` | On-demand estimate of five 3D fingertip forces from current feedback, torque mapping, and kinematics; this is not a direct force-sensor measurement. |
-| `GetHandSensorImage(image)` | `HandSensorImage` | Latest tactile image. |
+| `GetHandSensorImage(image)` | `HandSensorImage` | Tactile image for devices before firmware 3.3.6. Fingertip `TangentialForce.magnitude` is a 0-255 relative intensity. For firmware 3.3.6 and later, use `GetHandTactileImage()`; this API is planned for deprecation. |
+| `GetHandTactileImage(image)` | `HandTactileImage` | Tactile image whose fingertip `TangentialForceVector.force_n` is expressed in N. Available whenever all online fingertips support this view; otherwise returns `FIRMWARE_UNSUPPORTED`. |
 
 State-callback example:
 
@@ -149,19 +207,23 @@ hand.RegisterGetJointStatesCallback(
 
 Callbacks read the SDK's latest cache. A callback is not guaranteed to correspond to exactly one new feedback frame. Callbacks run in a thread context; avoid blocking, lengthy computation, or calling SDK APIs that may block from within a callback.
 
-## 7. Hardware errors and tactile calibration
+## 8. Hardware errors and tactile calibration
 
 | API | Usage |
 |---|---|
-| `GetHardwareErrorCode()` | Returns `OK` when no hardware fault is present; returns `HARDWARE_ERROR` when any device/finger fault is detected. |
-| `RegisterHardwareErrorEventCallback(cb)` | Callback argument is `const HardwareErrorCodes&`, containing 64-bit error codes for the device and each of five fingers. |
+| `GetHardwareErrorCode()` | Returns `OK` when no finger has a blocking fault. Returns `HARDWARE_ERROR` if any finger code contains a bit other than bit55 (line-length status) or bit56 (thermal derating status). |
+| `RegisterHardwareErrorEventCallback(cb)` | Receives raw error-code snapshots for nonzero finger-error changes after registration. |
 | `UnregisterHardwareErrorEventCallback()` | Unregisters the preceding callback. |
-| `StartTactileCalibration()` | Blocks for approximately 200 ms. Keep all tactile regions free of external contact during this period; calibration takes effect only on success, and returns `TIMEOUT` if no usable sample is obtained. Do not call this from a data callback or high-frequency control loop. |
-| `ClearTactileCalibration()` | Clears current tactile zero offsets and tangential bias. |
+| `StartTactileCalibration()` | Keeps tactile regions free of external contact and calibrates every module that reports. Do not call this from a data callback or high-frequency control loop. |
+| `ClearTactileCalibration()` | Clears the current tactile calibration. |
+| `GetHandSensorImage()` | Returns the tactile view for devices before firmware 3.3.6. Fingertip `TangentialForce.magnitude` is a 0-255 relative intensity. For firmware 3.3.6 and later, migrate to `GetHandTactileImage()`; this API is planned for deprecation. |
+| `GetHandTactileImage()` | Returns `HandTactileImage`, whose fingertip `TangentialForceVector.force_n` is expressed in N. It is available whenever all online fingertips support this view; otherwise returns `FIRMWARE_UNSUPPORTED`. |
 | `GetHandDir()` | Returns `HandDir::LEFT` or `HandDir::RIGHT`. |
 
 The detailed meanings of hardware-error bits are defined by the firmware protocol. Applications should retain the raw `HardwareErrorCodes` values and interpret them against the corresponding firmware-protocol version.
 
-## 8. Python mapping
+The two image APIs intentionally keep their units and types separate. `GetHandTactileImage()` has fingertip tangential-force magnitude in N. `GetHandSensorImage()` retains the 0-255 view and is planned for deprecation. Calling `StartTactileCalibration()` is not a precondition for `GetHandTactileImage()`; when it is called, it refreshes that view's current zero point.
 
-The Python package exposes the same capabilities and data structures, with method names converted to `snake_case`: for example, `StartMITControl` maps to `start_mit_control`, and `GetFingerTipForces` maps to `get_finger_tip_forces`. Python state-read APIs return `None` on failure instead of the C++ `ErrorCode + output parameter` form.
+## 9. Python mapping
+
+The Python package exposes the same capabilities and data structures, with method names converted to `snake_case`: for example, `FirmwareUpdate` maps to `firmware_update`, `StartMITControl` maps to `start_mit_control`, and `GetFingerTipForces` maps to `get_finger_tip_forces`. Python state-read APIs return `None` on failure instead of the C++ `ErrorCode + output parameter` form.

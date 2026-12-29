@@ -10,7 +10,7 @@ This script demonstrates comprehensive usage of the SDK, including:
   - Motion parameter configuration / 运动参数配置
   - Joint, motor, and hand sensor image callbacks / 关节、电机和手传感器图像回调
   - MoveJ control commands / MoveJ 控制命令
-  - Get functions (GetJointStates, GetMotorStates, GetHandSensorImage) / Get 函数
+  - Get functions (GetJointStates, GetMotorStates, GetHandTactileImage) / Get 函数
   - MoveJPositionFollow (position following control) / MoveJPositionFollow（位置跟随控制）
 
 This script assumes that:
@@ -480,22 +480,22 @@ def main():
     except Exception as e:
         print(f"❌ 获取电机状态失败，错误: {e}")
 
-    # Test GetHandSensorImage / 测试 GetHandSensorImage
+    # Test GetHandTactileImage / 测试 GetHandTactileImage
     # Synchronously get current tactile sensor image / 同步获取当前触觉传感器图像
-    print("\n--- 测试 GetHandSensorImage ---")
+    print("\n--- 测试 GetHandTactileImage ---")
     try:
-        sensor_image = sdk.get_hand_sensor_image()
+        sensor_image = sdk.get_hand_tactile_image()
         if sensor_image:
-            print("✅ 成功获取手传感器图像")
+            print("✅ 成功获取手触觉图像")
             print(f"  食指 PIP 图像尺寸: {sensor_image.index_image.prox_pad.width}x"
                   f"{sensor_image.index_image.prox_pad.height}")
             print(
                 f"  图像数据大小: {len(sensor_image.index_image.prox_pad.gray_image)} 像素"
             )
         else:
-            print("❌ 获取手传感器图像失败，数据为空")
+            print("❌ 获取手触觉图像失败，数据为空")
     except Exception as e:
-        print(f"❌ 获取手传感器图像失败，错误: {e}")
+        print(f"❌ 获取手触觉图像失败，错误: {e}")
 
     # ========== MoveJPositionFollow Test / MoveJPositionFollow 测试 ==========
     # MoveJPositionFollow is a non-blocking function that continuously follows target positions

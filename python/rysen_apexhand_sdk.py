@@ -10,7 +10,7 @@ Use of this source code is governed by a BSD 3-Clause license that can be
 found in the LICENSE file.
 """
 
-from typing import Callable, List, Optional, Tuple
+from typing import Callable, List, Optional, Tuple, Union
 import time
 import os
 import sys
@@ -229,6 +229,10 @@ if ErrorCode is not None:
             (硬件错误，通过 HardwareErrorCodes 检测到故障)
         ERROR_CODE_NETWORK_LATENCY_HIGH (11): Pre-connect TCP latency exceeds
             the allowed threshold (预连接 TCP 时延过高)
+        ERROR_CODE_FIRMWARE_UNSUPPORTED (12): The connected firmware lacks the
+            requested feature (已连接固件缺少所请求的功能)
+        ERROR_CODE_SDK_UPDATE_REQUIRED (13): The device explicitly declares a
+            newer firmware generation; upgrade the SDK (设备声明了更新的协议代际)
     """)
 
 if FingerId is not None:
@@ -489,7 +493,9 @@ if FingerRuntimeLimits is not None:
 
     Attributes:
         finger_id (FingerId): Finger represented by this item.
-        valid (bool): False if the connected firmware is older than protocol 3.2.10.
+        valid (bool): Compatibility field retained for older applications. Do not
+            use it for availability checks; the return value of
+            get_hand_runtime_limits() is authoritative.
         torque_limit_percent (int): Firmware _MinTorqueRatio, in percent.
         joint_velocity_limit_rad_s (float): Firmware _MinVelAllow, converted to rad/s.
     """)
@@ -531,8 +537,8 @@ if _TangentialForce is not None:
     _set_doc(_TangentialForce, """Tangential force structure.
 
     Attributes:
-        theta (float): Tangential force direction (0-2π radians)
-        magnitude (float): Tangential force magnitude
+        theta (float): Tangential-force direction (0-2π radians)
+        magnitude (float): Relative intensity from 0 to 255
     """)
 
 _TactileImage = getattr(_sdk, "TactileImage", None)
@@ -568,7 +574,9 @@ if _ThumbFingerSensorImage is not None:
 
 _HandSensorImage = getattr(_sdk, "HandSensorImage", None)
 if _HandSensorImage is not None:
-    _set_doc(_HandSensorImage, """Hand sensor image structure.
+    _set_doc(_HandSensorImage, """Compatibility hand sensor image structure.
+
+    This 0-255 relative tangential-force view is planned for deprecation.
 
     Attributes:
         timestamp: Timestamp of the sensor image
@@ -579,6 +587,27 @@ if _HandSensorImage is not None:
         thumb_image (ThumbFingerSensorImage): Thumb finger sensor images
         palm_center (TactileImage): Palm surface image
     """)
+
+_TangentialForceVector = getattr(_sdk, "TangentialForceVector", None)
+if _TangentialForceVector is not None:
+    _set_doc(_TangentialForceVector, """Tangential force vector.
+
+    Attributes:
+        theta (float): Tangential-force direction (0-2π radians)
+        force_n (float): Tangential-force magnitude in N
+    """)
+
+_TactileArrayImage = getattr(_sdk, "TactileArrayImage", None)
+if _TactileArrayImage is not None:
+    _set_doc(_TactileArrayImage, """One tactile-array image; fingertip tangential-force magnitude is in N.""")
+
+_FingerTactileImage = getattr(_sdk, "FingerTactileImage", None)
+if _FingerTactileImage is not None:
+    _set_doc(_FingerTactileImage, """Tactile images for one finger.""")
+
+_HandTactileImage = getattr(_sdk, "HandTactileImage", None)
+if _HandTactileImage is not None:
+    _set_doc(_HandTactileImage, """Hand tactile image; fingertip tangential-force magnitude is in N.""")
 
 
 def recommended_mit_config() -> MITConfig:
@@ -634,14 +663,15 @@ class Rysen:
         """Initialize the Rysen SDK instance."""
         self._sdk = _sdk.Rysen()
 
-    def connect(self, address: str, connection_type: ConnectionType = ConnectionType.CONNECTION_TYPE_ETHERNET) -> ErrorCode:
+    def connect(self, address: str,
+                connection_type: ConnectionType = ConnectionType.CONNECTION_TYPE_ETHERNET) -> ErrorCode:
         """
         Connect to the robot.
 
         连接机器人
 
         Args:
-            address: Robot address (机器人地址)
+            address: Robot address (机器人地址).
             connection_type: Connection type (连接类型), default: CONNECTION_TYPE_ETHERNET
 
         Returns:
@@ -656,8 +686,15 @@ class Rysen:
         if not isinstance(address, str):
             return ErrorCode.ERROR_CODE_INVALID_ARGUMENT
 
-        # 如果类型都合法，才给底层的 _rysen_sdk (也就是 pybind11) 去处理
         return self._sdk.connect(address, connection_type)
+
+    def firmware_update(self, ip_address: str, file_path: str) -> ErrorCode:
+        """Upgrade an official full-hand OTA package without calling connect()."""
+        if not isinstance(ip_address, str) or not ip_address.strip():
+            return ErrorCode.ERROR_CODE_INVALID_ARGUMENT
+        if not isinstance(file_path, str) or not file_path.strip():
+            return ErrorCode.ERROR_CODE_INVALID_ARGUMENT
+        return self._sdk.firmware_update(ip_address, file_path)
 
     def set_control_and_data_frequency(self, frequency_hz: int) -> ErrorCode:
         """
@@ -984,7 +1021,8 @@ class Rysen:
         """
         Move joints with position following (interpolated, non-blocking).
 
-        跟随关节位置控制：适用于非固定周期的跟随指令输入，内部对相邻目标做样条规划
+        跟随关节位置控制：适用于非固定周期的跟随指令输入，内部对相邻目标做样条规划。
+        超出机械或拇指耦合限位的位置会被安全钳制，限频记录 INFO 日志，调用仍返回 OK。
 
         Args:
             params: List of MoveJPositionFollowParam structures (目标关节位置，21个关节)
@@ -1002,8 +1040,9 @@ class Rysen:
         """
         Direct joint control follow (no smoothing / tracker).
 
-        直接跟随控制：将 position / velocity / acceleration 原样下发，
-        不经过平滑滤波或 tracker。acceleration 通过协议的 TgJointAcc 字段下发。
+        直接跟随控制：位置以外的 velocity / acceleration 原样下发，
+        不经过平滑滤波或 tracker。超出机械或拇指耦合限位的位置会被安全钳制，
+        限频记录 INFO 日志，调用仍返回 OK。acceleration 通过协议的 TgJointAcc 字段下发。
 
         Args:
             commands: List of JointControlParam (position rad, velocity rad/s,
@@ -1082,9 +1121,9 @@ class Rysen:
         """
         Start tactile calibration (normal force zero offset + tangential bias).
 
-        标定在约 200 ms 的严格观察窗口内收集触觉样本。调用期间应保持全部
-        触觉区域不受力；到点时样本可用则立即生效，否则返回 ERROR_CODE_TIMEOUT。
-        只有返回 ERROR_CODE_OK 时新标定结果才已生效。
+        标定在约 200 ms 的观察窗口内收集触觉样本。调用期间应保持全部触觉区域
+        不受力；在线模块会尽力完成标定，缺失模块不会阻止其余模块生效。该调用还会刷新
+        get_hand_tactile_image() 使用的切向力零点。
 
         Returns:
             ErrorCode: ERROR_CODE_OK if successful
@@ -1095,7 +1134,7 @@ class Rysen:
         """
         Clear tactile calibration (normal force zero offset + tangential bias).
 
-        清空触觉标定
+        清空触觉标定，不改变当前切向力输出模式。
 
         Returns:
             ErrorCode: ERROR_CODE_OK if successful
@@ -1115,14 +1154,15 @@ class Rysen:
 
     def get_hardware_error_code(self) -> ErrorCode:
         """
-        Get hardware error code.
+        Check for blocking hardware faults.
 
-        获取硬件错误码
-        检查硬件错误码（设备及各手指的错误码），如果检测到错误则触发错误回调
+        检查五个手指当前是否存在阻断性硬件故障。
+        阻断性硬件故障由固件错误码判断，部分固件错误码不被 SDK 视为阻断性硬件故障；
+        如需获取具体固件错误码，请注册硬件错误事件回调。
 
         Returns:
-            ErrorCode: Current error code (错误码)，ERROR_CODE_OK 表示无错误，
-                       ERROR_CODE_HARDWARE_ERROR 表示检测到硬件错误
+            ErrorCode: ERROR_CODE_OK 表示不存在阻断性硬件故障；
+                       ERROR_CODE_HARDWARE_ERROR 表示存在阻断性硬件故障。
         """
         return self._sdk.get_hardware_error_code()
 
@@ -1153,8 +1193,9 @@ class Rysen:
     def get_hand_runtime_limits(self) -> Optional[HandRuntimeLimits]:
         """Get the latest firmware-applied torque and velocity limits.
 
-        Each item is ``valid=False`` if the connected firmware is older than
-        protocol 3.2.10, which does not provide these feedback fields.
+        Do not use the retained ``finger_limits[*].valid`` compatibility field
+        for availability checks; ``None`` indicates that this firmware does
+        not provide runtime-limit feedback.
         """
         return self._sdk.get_hand_runtime_limits()
 
@@ -1172,15 +1213,28 @@ class Rysen:
 
     def get_hand_sensor_image(self) -> Optional[HandSensorImage]:
         """
-        Get hand sensor image.
+        Get the compatibility hand tactile image for firmware before 3.3.6.
 
-        获取手传感器图像
+        获取固件 3.3.6 之前设备使用的兼容手触觉图像。
+
+        This API retains 0-255 relative tangential-force semantics and is
+        planned for deprecation. For firmware 3.3.6 and later, use
+        get_hand_tactile_image().
 
         Returns:
-            HandSensorImage: Hand sensor image data (手传感器图像).
+            HandSensorImage: Compatibility tactile-image data.
             None: If sensor-image feedback is unavailable.
         """
         return self._sdk.get_hand_sensor_image()
+
+    def get_hand_tactile_image(self) -> Optional["HandTactileImage"]:
+        """
+        Get the hand tactile image.
+
+        Fingertip tangential-force magnitude is expressed in N. This view is
+        available when all online fingertips support it.
+        """
+        return self._sdk.get_hand_tactile_image()
 
     def register_hardware_error_event_callback(self, callback: Optional[Callable[[HardwareErrorCodes], None]] = None) -> ErrorCode:
         """
@@ -1190,7 +1244,10 @@ class Rysen:
 
         Args:
             callback: Hardware error event callback function that takes HardwareErrorCodes as parameter.
-                     硬件错误事件回调函数，接收 HardwareErrorCodes 作为参数。
+                     硬件错误事件回调函数，接收五个手指的原始 64 位固件错误码。
+                     bit55（线长异常）和 bit56（电机温度降额）属于非阻断性状态：
+                     它们仍会在回调中上报，但不会使 get_hardware_error_code()
+                     返回 ERROR_CODE_HARDWARE_ERROR。
                      Pass None to unregister.
 
         Returns:

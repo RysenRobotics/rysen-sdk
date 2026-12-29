@@ -80,7 +80,7 @@ cd cpp/build
 
 5. **Control Commands**
    - MoveJposition control (blocking)
-   - GetJointStates, GetMotorStates, GetHandSensorImage
+   - GetJointStates, GetMotorStates, GetHandTactileImage
 
 6. **Position Following Control**
    - MoveJPositionFollow (non-blocking)
@@ -92,29 +92,18 @@ cd cpp/build
 ```cpp
 #include <rysen_apexhand_sdk.hpp>
 
-// Create SDK instance
-RysenApexHandSDK sdk;
+rysen::Rysen hand;
+if (hand.Connect("192.168.0.102") == rysen::ErrorCode::ERROR_CODE_OK) {
+    hand.SetAllFingersEnabled();
 
-// Connect to the robot
-if (sdk.Connect("192.168.0.102", ConnectionType::ETHERNET)) {
-    // Enable all fingers
-    sdk.SetFingerEnabled({0, 1, 2, 3, 4}, true);
-    
-    // Set callback function
-    sdk.SetJointStatesCallback([](const JointStates& states) {
-        // Process joint states
-    });
-    
-    // Execute control operations
-    std::vector<uint8_t> joint_ids = {0, 1, 2};
-    std::vector<double> positions = {0.5, 0.3, 0.2};
-    std::vector<double> velocities = {1.0, 1.0, 1.0};
-    std::vector<double> accelerations = {2.0, 2.0, 2.0};
-    
-    sdk.MoveJoint(joint_ids, positions, velocities, accelerations);
-    
-    // Disconnect
-    sdk.Disconnect();
+    rysen::JointControlParam command{};
+    command.joint_id = rysen::JointId::JOINT_ID_INDEX_J2;
+    command.position = 0.4;      // rad
+    command.velocity = 1.0;      // rad/s
+    command.acceleration = 2.0;  // rad/s²
+    hand.MoveJoint({command});
+
+    hand.Disconnect();
 }
 ```
 
@@ -122,44 +111,69 @@ if (sdk.Connect("192.168.0.102", ConnectionType::ETHERNET)) {
 
 ```cpp
 // Non-blocking position following control
-std::vector<uint8_t> joint_ids = {0, 1, 2};
-std::vector<double> positions = {0.5, 0.3, 0.2};
-
-sdk.MoveJPositionFollow(joint_ids, positions);
+rysen::MoveJPositionFollowParam target{};
+target.id = rysen::JointId::JOINT_ID_INDEX_J2;
+target.position = 0.4;  // rad
+hand.MoveJPositionFollow({target});
 ```
 
 ### Get States
 
 ```cpp
 // Get joint states
-JointStates joint_states;
-if (sdk.GetJointStates(joint_states) == ErrorCode::ERROR_CODE_OK) {
+rysen::JointStates joint_states;
+if (hand.GetJointStates(joint_states) == rysen::ErrorCode::ERROR_CODE_OK) {
     // Process joint states
 }
 
 // Get motor states
-MotorStates motor_states;
-if (sdk.GetMotorStates(motor_states) == ErrorCode::ERROR_CODE_OK) {
+rysen::MotorStates motor_states;
+if (hand.GetMotorStates(motor_states) == rysen::ErrorCode::ERROR_CODE_OK) {
     // Process motor states
 }
 
-// Get tactile image
-std::vector<uint16_t> tactile_image;
-if (sdk.GetHandSensorImage(tactile_image) == ErrorCode::ERROR_CODE_OK) {
+// Get the recommended tactile image. Fingertip tangential-force magnitude is in N.
+rysen::HandTactileImage tactile_image;
+if (hand.GetHandTactileImage(tactile_image) == rysen::ErrorCode::ERROR_CODE_OK) {
     // Process tactile image
 }
 ```
 
+### Firmware Update
+
+Firmware update is separate from normal control: create a `Rysen` instance,
+but do **not** call `Connect()` and ensure no other application is connected to
+the hand. Use the official package matching the hand laterality and DVT
+hardware variant.
+
+```cpp
+rysen::Rysen hand;
+const auto result = hand.FirmwareUpdate(
+    "192.168.0.103",
+    "/path/to/HD101OTAPackage_Right_DVT1_4_Vx.y.z_<commit>.bin");
+if (result != rysen::ErrorCode::ERROR_CODE_OK) {
+    // Read the SDK log before retrying.
+}
+```
+
+`Connect()` checks whether the feedback protocol can be decoded safely. It
+returns `ERROR_CODE_OTHER_ERROR` when the handshake-selected feedback layout
+cannot be validated (read the SDK log; the device may be an older unsupported
+model), and `ERROR_CODE_SDK_UPDATE_REQUIRED`
+when a newer firmware generation is explicitly detected. Refer to the
+[SDK API Guide](../docs/API_GUIDE.md#4-firmware-update) for complete
+compatibility and firmware-update behavior.
+
 ## Connection Configuration
 
-- **Connection Type**: Ethernet (`ConnectionType::ETHERNET`)
+- **Connection Type**: Ethernet (`ConnectionType::CONNECTION_TYPE_ETHERNET`)
 - **Default IP Address**: 192.168.0.102 (modifiable in code)
 
 ## Notes
 
 1. **Real-time Kernel**: It is recommended to use a real-time kernel (PREEMPT_RT) for better control performance.
 
-2. **Network Configuration**: 
+2. **Network Configuration**:
    - Ensure the robot and host are on the same network
    - Firewall allows communication on relevant ports
    - Correct robot IP address

@@ -30,11 +30,11 @@ This repository provides library files for Rysen ApexHand (including x86_64 and 
 │   ├── Dockerfile.rysen_sdk.arm64
 │   └── README.md
 ├── docs
-│   ├── API_GUIDE_en.md
-│   ├── apexhand_1.0_tactile_array.md
-│   ├── apexhand_1.0_tactile_array_en.md
-│   ├── download_docker.md
-│   └── mitModeInstruction_en.md
+│   ├── API_GUIDE.md
+│   ├── APEXHAND_1.0_TACTILE_ARRAY.md
+│   ├── APEXHAND_1.0_TACTILE_ARRAY_CN.md
+│   ├── DOWNLOAD_DOCKER_CN.md
+│   └── MIT_MODE_INSTRUCTION.md
 ├── install_rysen_deps.sh
 ├── LICENSE
 ├── python
@@ -121,7 +121,7 @@ We highly recommend using the intelligent environment startup script we provide.
 
 Before executing the startup script, **ensure that Docker matching your processor architecture is installed in your system and the Docker background service (Daemon) is running.**
 
-> 🐳 For Ubuntu 22.04, follow our step-by-step guide: [Install Docker on Ubuntu 22.04](docs/download_docker.md).
+> 🐳 For Ubuntu 22.04, see the [Chinese Docker installation guide](docs/DOWNLOAD_DOCKER_CN.md).
 
 ### 1. Offline/Low-Bandwidth Deployment (Skip If Your Network Is Stable)
 
@@ -296,9 +296,9 @@ When building C++ or ROS 2 projects, the CMake script will automatically identif
 
 ## 📚 More Information
 
-* **ApexHand 1.0 Tactile Array Mapping**: Refer to [docs/apexhand_1.0_tactile_array_en.md](docs/apexhand_1.0_tactile_array_en.md) for Taxel layouts, valid indices, and left/right palm mappings
-* **SDK API Guide**: Refer to [docs/API_GUIDE_en.md](docs/API_GUIDE_en.md) for the public C++ API reference, error codes, and usage conventions
-* **MIT Mode User Guide**: Refer to [docs/mitModeInstruction_en.md](docs/mitModeInstruction_en.md) for torque limits, impedance gains, and MIT mode usage
+* **ApexHand 1.0 Tactile Array Mapping**: Refer to [docs/APEXHAND_1.0_TACTILE_ARRAY.md](docs/APEXHAND_1.0_TACTILE_ARRAY.md) for Taxel layouts, valid indices, and left/right palm mappings
+* **SDK API Guide**: Refer to [docs/API_GUIDE.md](docs/API_GUIDE.md) for the public C++ API reference, firmware/protocol compatibility, firmware-update safety requirements, error codes, and usage conventions
+* **MIT Mode User Guide**: Refer to [docs/MIT_MODE_INSTRUCTION.md](docs/MIT_MODE_INSTRUCTION.md) for torque limits, impedance gains, and MIT mode usage
 * **C++ API Documentation**: Refer to the comments in [cpp/README.md](cpp/README.md) and `cpp/rysen_example.cpp`
 * **Python API Documentation**: Refer to [python/README.md](python/README.md)
 * **ROS2 API Documentation**: Refer to [ros2/rysen_apexhand/README.md](ros2/rysen_apexhand/README.md)

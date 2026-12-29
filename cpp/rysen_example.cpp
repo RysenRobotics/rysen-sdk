@@ -10,7 +10,7 @@
  * - Motion parameter configuration / 运动参数配置
  * - Joint, motor, and hand sensor image callbacks / 关节、电机和手传感器图像回调
  * - MoveJ control commands / MoveJ 控制命令
- * - Get functions (GetJointStates, GetMotorStates, GetHandSensorImage) / Get 函数
+ * - Get functions (GetJointStates, GetMotorStates, GetHandTactileImage) / Get 函数
  * - MoveJPositionFollow (position following control) / MoveJPositionFollow（位置跟随控制）
  *
  * Copyright (c) 2024-2026, Rysen Robotics (Shenzhen) Co. Ltd.
@@ -375,18 +375,18 @@ int main(int argc, char** argv) {
     std::cerr << "❌ 获取电机状态失败，错误码: " << static_cast<int>(ret) << std::endl;
   }
 
-  // Test GetHandSensorImage / 测试 GetHandSensorImage
+  // Test GetHandTactileImage / 测试 GetHandTactileImage
   // Synchronously get current tactile sensor image / 同步获取当前触觉传感器图像
-  std::cout << "\n--- 测试 GetHandSensorImage ---" << std::endl;
-  rysen::HandSensorImage sensor_image;
-  ret = sdk.GetHandSensorImage(sensor_image);
+  std::cout << "\n--- 测试 GetHandTactileImage ---" << std::endl;
+  rysen::HandTactileImage sensor_image;
+  ret = sdk.GetHandTactileImage(sensor_image);
   if (ret == rysen::ErrorCode::ERROR_CODE_OK) {
-    std::cout << "✅ 成功获取手传感器图像" << std::endl;
+    std::cout << "✅ 成功获取手触觉图像" << std::endl;
     std::cout << "  食指 PIP 图像尺寸: " << sensor_image.index_image.prox_pad.width << "x"
               << sensor_image.index_image.prox_pad.height << std::endl;
     std::cout << "  图像数据大小: " << sensor_image.index_image.prox_pad.gray_image.size() << " 像素" << std::endl;
   } else {
-    std::cerr << "❌ 获取手传感器图像失败，错误码: " << static_cast<int>(ret) << std::endl;
+    std::cerr << "❌ 获取手触觉图像失败，错误码: " << static_cast<int>(ret) << std::endl;
   }
 
   // ========== MoveJPositionFollow Test / MoveJPositionFollow 测试 ==========

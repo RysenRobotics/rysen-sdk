@@ -48,6 +48,7 @@ In Foxglove Studio, open **Open connection → Foxglove WebSocket** and fill in 
 | `rysen/apexhand/<ip_key>/joint_states` | `sensor_msgs/msg/JointState` | Joint states |
 | `rysen/apexhand/<ip_key>/motor_states` | `rysen_apexhand_msgs/msg/MotorState` | Motor states |
 | `rysen/apexhand/<ip_key>/hand_tactile_forces` | `rysen_apexhand_msgs/msg/HandTactileForces` | Tactile data |
+| `rysen/apexhand/<ip_key>/hand_tactile_image` | `rysen_apexhand_msgs/msg/HandTactileImage` | Tactile data; fingertip tangential-force magnitude is in N |
 | `rysen/apexhand/<ip_key>/hardware_errors` | `rysen_apexhand_msgs/msg/HardwareErrors` | Hardware error events |
 
 ### Subscribed (Per Hand)
@@ -71,7 +72,7 @@ In Foxglove Studio, open **Open connection → Foxglove WebSocket** and fill in 
 | `rysen/apexhand/set_max_finger_torque` | `rysen_apexhand_msgs/srv/SetMaxFingerTorque` | Finger torque limit set/get |
 | `rysen/apexhand/set_device_ip_address` | `rysen_apexhand_msgs/srv/SetDeviceIPAddress` | Modify the device-side (firmware) IP; after success, remove the hand instance from the node and reconnect with `new_ip` |
 | `rysen/apexhand/start_tactile_calibration` | `rysen_apexhand_msgs/srv/StartTactileCalibration` | Start tactile calibration |
-| `rysen/apexhand/clear_tactile_calibration` | `rysen_apexhand_msgs/srv/ClearTactileCalibration` | Clear tactile calibration |
+| `rysen/apexhand/clear_tactile_calibration` | `rysen_apexhand_msgs/srv/ClearTactileCalibration` | Clear local tactile calibration |
 | `rysen/apexhand/clean_faults` | `rysen_apexhand_msgs/srv/CleanFaults` | Clear faults |
 | `rysen/apexhand/get_connection_info` | `rysen_apexhand_msgs/srv/GetConnectionInfo` | Query connection information of all added hands |
 | `rysen/apexhand/get_version_info` | `rysen_apexhand_msgs/srv/GetVersionInfo` | Query SDK/hand/tactile version |
@@ -171,6 +172,7 @@ ros2 service call /rysen/apexhand/get_version_info rysen_apexhand_msgs/srv/GetVe
 | `joint_states_topic` | `joint_states` | Joint state topic suffix (can be renamed via launch) |
 | `motor_states_topic` | `motor_states` | Motor state topic suffix (can be renamed via launch) |
 | `tactile_image_topic` | `hand_tactile_forces` | Tactile topic suffix (can be renamed via launch) |
+| `hand_tactile_image_topic` | `hand_tactile_image` | Tactile topic suffix; no messages are published when unsupported |
 | `hardware_errors_topic` | `hardware_errors` | Hardware error topic suffix (can be renamed via launch) |
 | `move_j_position_follow_command_topic` | `move_j_position_follow_command` | Position-follow subscription topic suffix |
 | `move_j_control_follow_command_topic` | `move_j_control_follow_command` | Direct control-follow subscription topic suffix |

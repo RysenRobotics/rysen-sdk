@@ -5,10 +5,14 @@ Message and service definition package used by the `rysen_apexhand` ROS 2 node.
 - `FingerId.msg`
 - `MotorState.msg`
 - `HandTactileForces.msg`
+- `HandTactileImage.msg`
 - `HardwareErrors.msg`
 - `TactileImage.msg`
 - `TangentialForce.msg`
+- `TangentialForceVector.msg`
 - `CommonFingerTactile.msg`
+- `FingerTactileImage.msg`
+- `TactileArrayImage.msg`
 - `ThumbFingerTactile.msg`
 
 Note: Joint states use the standard message `sensor_msgs/msg/JointState` and are **not** defined in this package.
@@ -21,6 +25,7 @@ Note: Joint states use the standard message `sensor_msgs/msg/JointState` and are
 - `Connect.srv` (For multi-hand scenarios, call this service with `connect: true` for each target IP to add and connect)
   - Request: `bool connect`, `string ip`, `int32 connection_type`
   - Response: `bool success`, `string message`
+  - Checks all hand and tactile modules. Unspecified modules are required to be `OK`; `has_expected_state: false` removes only that module's state-match constraint.
 
 ### Status & Version
 - `GetConnectionInfo.srv`

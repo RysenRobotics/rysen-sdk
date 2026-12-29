@@ -36,6 +36,8 @@ def generate_launch_description() -> LaunchDescription:
         "motor_states_topic", default_value="motor_states");
     declare_tactile_image_topic = DeclareLaunchArgument(
         "tactile_image_topic", default_value="hand_tactile_forces");
+    declare_hand_tactile_image_topic = DeclareLaunchArgument(
+        "hand_tactile_image_topic", default_value="hand_tactile_image");
     declare_hardware_errors_topic = DeclareLaunchArgument(
         "hardware_errors_topic", default_value="hardware_errors");
     declare_move_j_position_follow_command_topic = DeclareLaunchArgument(
@@ -129,6 +131,7 @@ def generate_launch_description() -> LaunchDescription:
                 "joint_states_topic": LaunchConfiguration("joint_states_topic"),
                 "motor_states_topic": LaunchConfiguration("motor_states_topic"),
                 "tactile_image_topic": LaunchConfiguration("tactile_image_topic"),
+                "hand_tactile_image_topic": LaunchConfiguration("hand_tactile_image_topic"),
                 "hardware_errors_topic": LaunchConfiguration("hardware_errors_topic"),
                 "move_j_position_follow_command_topic":
                     LaunchConfiguration("move_j_position_follow_command_topic"),
@@ -191,6 +194,7 @@ def generate_launch_description() -> LaunchDescription:
             declare_joint_states_topic,
             declare_motor_states_topic,
             declare_tactile_image_topic,
+            declare_hand_tactile_image_topic,
             declare_hardware_errors_topic,
             declare_move_j_position_follow_command_topic,
             declare_move_j_control_follow_command_topic,

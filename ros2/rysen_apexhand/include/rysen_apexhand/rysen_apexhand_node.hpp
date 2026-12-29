@@ -14,6 +14,7 @@
 
 #include <array>
 #include <atomic>
+#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -25,6 +26,7 @@
 #include "rclcpp/rclcpp.hpp"
 #include "rysen_apexhand_data.hpp"
 #include "rysen_apexhand_msgs/msg/hand_tactile_forces.hpp"
+#include "rysen_apexhand_msgs/msg/hand_tactile_image.hpp"
 #include "rysen_apexhand_msgs/msg/hardware_errors.hpp"
 #include "rysen_apexhand_msgs/msg/motor_state.hpp"
 #include "rysen_apexhand_msgs/srv/clean_faults.hpp"
@@ -71,6 +73,7 @@ class RysenApexHandNode : public rclcpp::Node {
     rclcpp::Publisher<sensor_msgs::msg::JointState>::SharedPtr joint_states_pub;
     rclcpp::Publisher<rysen_apexhand_msgs::msg::MotorState>::SharedPtr motor_states_pub;
     rclcpp::Publisher<rysen_apexhand_msgs::msg::HandTactileForces>::SharedPtr tactile_image_pub;
+    rclcpp::Publisher<rysen_apexhand_msgs::msg::HandTactileImage>::SharedPtr hand_tactile_image_pub;
     rclcpp::Publisher<rysen_apexhand_msgs::msg::HardwareErrors>::SharedPtr hardware_errors_pub;
   };
 
@@ -137,10 +140,13 @@ class RysenApexHandNode : public rclcpp::Node {
   void PublishJointStates(HandInstance* hand, const rysen::JointStates& states);
   void PublishMotorStates(HandInstance* hand, const rysen::MotorStates& states);
   void PublishTactileImage(HandInstance* hand, const rysen::HandSensorImage& image);
+  void PublishHandTactileImage(HandInstance* hand);
   void PublishHardwareErrors(HandInstance* hand, const rysen::HardwareErrorCodes& hardware_errors);
 
   std_msgs::msg::Header ConvertTime(const std::chrono::steady_clock::time_point& time_point);
   rysen_apexhand_msgs::msg::TactileImage ConvertTactileImage(const rysen::TactileImage& tactile);
+  rysen_apexhand_msgs::msg::TactileArrayImage ConvertTactileArrayImage(const rysen::TactileArrayImage& tactile);
+  rysen_apexhand_msgs::msg::FingerTactileImage ConvertFingerTactileImage(const rysen::FingerTactileImage& finger_image);
   rysen_apexhand_msgs::msg::CommonFingerTactile ConvertCommonFingerTactile(
       const rysen::CommonFingerSensorImage& finger_image);
   rysen_apexhand_msgs::msg::ThumbFingerTactile ConvertThumbFingerTactile(

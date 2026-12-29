@@ -32,20 +32,23 @@ enum class LogLevel : uint8_t {
 
 // 连接类型 rs485 ethernet
 enum class ConnectionType : uint8_t { CONNECTION_TYPE_RS485 = 0, CONNECTION_TYPE_ETHERNET = 1 };
+
 // 错误码
 enum class ErrorCode : uint64_t {
-  ERROR_CODE_OK = 0,                    // 操作成功
-  ERROR_CODE_COMM_ERROR = 1,            // 通讯错误（连接中断、发送/接收失败等）
-  ERROR_CODE_TIMEOUT = 2,               // 超时错误（等待设备响应超时）
-  ERROR_CODE_OUT_OF_RANGE = 3,          // 参数超出允许范围（位置/速度/加速度等）
-  ERROR_CODE_OVER_SPEED = 4,            // 速度/加速度过大（超过规划/跟随允许范围）
-  ERROR_CODE_OTHER_ERROR = 5,           // 其他错误
-  ERROR_CODE_INVALID_ARGUMENT = 6,      // 非法参数（数量不匹配、频率不合法、空列表等）
-  ERROR_CODE_CONFIG_ERROR = 7,          // 配置/环境错误（日志配置失败、传感器不可用等）
-  ERROR_CODE_NOT_IMPLEMENTED = 8,       // 功能未实现（预留接口）
-  ERROR_CODE_URDF_ERROR = 9,            // URDF 文件错误（文件不存在、解析失败等）
-  ERROR_CODE_HARDWARE_ERROR = 10,       // 硬件错误（通过 HardwareErrorCodes 检测到硬件故障）
-  ERROR_CODE_NETWORK_LATENCY_HIGH = 11  // 预连接 TCP 延迟测量超过阈值（Connect 前检查）
+  ERROR_CODE_OK = 0,                     // 操作成功
+  ERROR_CODE_COMM_ERROR = 1,             // 通讯错误（连接中断、发送/接收失败等）
+  ERROR_CODE_TIMEOUT = 2,                // 超时错误（等待设备响应超时）
+  ERROR_CODE_OUT_OF_RANGE = 3,           // 参数超出允许范围（位置/速度/加速度等）
+  ERROR_CODE_OVER_SPEED = 4,             // 速度/加速度过大（超过规划/跟随允许范围）
+  ERROR_CODE_OTHER_ERROR = 5,            // 其他错误
+  ERROR_CODE_INVALID_ARGUMENT = 6,       // 非法参数（数量不匹配、频率不合法、空列表等）
+  ERROR_CODE_CONFIG_ERROR = 7,           // 配置/环境错误（日志配置失败、传感器不可用等）
+  ERROR_CODE_NOT_IMPLEMENTED = 8,        // 功能未实现（预留接口）
+  ERROR_CODE_URDF_ERROR = 9,             // URDF 文件错误（文件不存在、解析失败等）
+  ERROR_CODE_HARDWARE_ERROR = 10,        // 硬件错误（通过 HardwareErrorCodes 检测到硬件故障）
+  ERROR_CODE_NETWORK_LATENCY_HIGH = 11,  // 预连接 TCP 延迟测量超过阈值（Connect 前检查）
+  ERROR_CODE_FIRMWARE_UNSUPPORTED = 12,  // 已连接固件不支持所请求功能。
+  ERROR_CODE_SDK_UPDATE_REQUIRED = 13,   // 设备明确声明了比本 SDK 更新的不兼容协议；请升级 SDK 后再连接。
 };
 
 // 左右手
@@ -308,13 +311,12 @@ struct MITControlState {
   MITControlMode last_sent_control_mode = MITControlMode::IDLE;
 };
 
-// 触觉切向力 方向 和大小
+// 以下结构体（HandSensorImage 及其内部嵌套的所有结构体）由 GetHandSensorImage() 返回，将来会随该接口一同废弃。
 struct TangentialForce {
-  double theta = 0.0;      // 切向力方向 0-2pi
-  double magnitude = 0.0;  // 切向力大小
+  double theta = 0.0;      // 方向，0-2pi。
+  double magnitude = 0.0;  // 相对强度，范围 0--255。
 };
 
-// 二维力图像
 struct TactileImage {
   uint32_t width = 0;
   uint32_t height = 0;
@@ -322,14 +324,12 @@ struct TactileImage {
   TangentialForce tangential_forces;  // 切向力数据
 };
 
-// 四指：对应 NAMING_CONVENTION 中 <finger>_prox_pad / mid_pad / dist_pad
 struct CommonFingerSensorImage {
   TactileImage prox_pad;
   TactileImage mid_pad;
   TactileImage dist_pad;
 };
 
-// 拇指：thumb_prox_pad / thumb_mid_pad / thumb_dist_pad
 struct ThumbFingerSensorImage {
   TactileImage prox_pad;
   TactileImage mid_pad;
@@ -344,6 +344,37 @@ struct HandSensorImage {
   CommonFingerSensorImage little_image;  // 小拇指
   ThumbFingerSensorImage thumb_image;    // 大拇指
   TactileImage palm_center;              // 手掌中心区域
+};
+
+// 切向力方向和大小。
+struct TangentialForceVector {
+  double theta = 0.0;    // 方向，0-2pi。
+  double force_n = 0.0;  // 切向力大小，单位 N。
+};
+
+// 单个触觉阵列图像。
+struct TactileArrayImage {
+  uint32_t width = 0;
+  uint32_t height = 0;
+  std::vector<uint32_t> gray_image;         // 法向力，单位 Pa
+  TangentialForceVector tangential_forces;  // 切向力，单位 N
+};
+
+struct FingerTactileImage {
+  TactileArrayImage prox_pad;
+  TactileArrayImage mid_pad;
+  TactileArrayImage dist_pad;
+};
+
+// 整手触觉图像。指尖切向力大小单位为 N。
+struct HandTactileImage {
+  std::chrono::steady_clock::time_point timestamp;
+  FingerTactileImage index_image;
+  FingerTactileImage middle_image;
+  FingerTactileImage ring_image;
+  FingerTactileImage little_image;
+  FingerTactileImage thumb_image;
+  TactileArrayImage palm_center;
 };
 
 struct MotorState {
@@ -379,8 +410,11 @@ struct FingerTipForces {
 // are feedback from firmware, not SDK-configured command limits.
 struct FingerRuntimeLimits {
   FingerId finger_id = FingerId::FINGER_ID_THUMB;
-  // False when the connected firmware does not provide these fields (for
-  // example, protocol versions older than 3.2.10).
+  // Compatibility field retained for existing customer code.  Do not use this
+  // field to decide whether runtime limits are available: the return value of
+  // GetHandRuntimeLimits() is the only authoritative availability contract.
+  // It is true only when this snapshot was decoded from a feedback layout
+  // carrying runtime-limit fields.
   bool valid = false;
   // Firmware feedback field _MinTorqueRatio. Unit: percent.
   uint8_t torque_limit_percent = 0;
@@ -411,7 +445,7 @@ struct MaxFingerTorque {
 
 // 硬件错误码结构
 struct HardwareErrorCodes {
-  uint64_t device_error_code = 0;  // 设备错误码
+  uint64_t device_error_code = 0;  // 预留字段；当前实现始终为0，无需依据其做任何判断。
   uint64_t thumb_error_code = 0;   // 大拇指错误码
   uint64_t index_error_code = 0;   // 食指错误码
   uint64_t middle_error_code = 0;  // 中指错误码

@@ -56,7 +56,7 @@ python/
    ```bash
    pip install -e .
    ```
-   
+
    Or use `pip3`:
    ```bash
    pip3 install -e .
@@ -100,6 +100,37 @@ python3 example.py
 - `disconnect()`, `is_connected()`, `get_version_info()`, `get_hardware_uid()`
 - `set_device_ip_address(ip_address)`
 
+`connect()` checks that the hand feedback protocol can be decoded safely. If
+it returns `ErrorCode.ERROR_CODE_OTHER_ERROR`, read the SDK log for the
+received feedback size: the device may be an older unsupported model or may
+use another unsupported layout. If it returns
+`ErrorCode.ERROR_CODE_SDK_UPDATE_REQUIRED`, the hand explicitly declares a newer
+firmware generation and the SDK should be upgraded.
+
+### Firmware update
+
+`firmware_update(ip_address, file_path)` uses a separate OTA session and does
+not require `connect()`. Do not have any SDK instance, ROS node, or other
+application connected to the hand during an update; the hand restarts.
+
+```python
+from rysen_apexhand_sdk import ErrorCode, Rysen
+
+sdk = Rysen()
+result = sdk.firmware_update(
+    "192.168.0.103",
+    "/path/to/HD101OTAPackage_Right_DVT1_4_Vx.y.z_<commit>.bin",
+)
+if result != ErrorCode.ERROR_CODE_OK:
+    print(f"Firmware update failed: {result}")
+```
+
+Use only an official `.bin` OTA package matching the DVT hardware variant.
+The SDK reads left/right orientation from the connected Hub, skips absent
+optional modules, then reconnects and verifies every upgraded module.
+See [the API guide](../docs/API_GUIDE.md#4-firmware-update) for error-code
+handling and safety requirements.
+
 ### Finger and position control
 
 - `set_all_fingers_enabled()` / `set_all_fingers_disabled()`
@@ -135,8 +166,10 @@ friction feedforward.
 - `get_hand_runtime_limits()` returns `HandRuntimeLimits` (or `None` when no
   snapshot is available).  The five `finger_limits` entries are in
   thumb-to-little order and expose firmware feedback `_MinTorqueRatio` in
-  percent plus `_MinVelAllow` converted to rad/s.  `valid` is `False` on
-  firmware older than protocol 3.2.10.
+  percent plus `_MinVelAllow` converted to rad/s.  The retained per-finger
+  `valid` member exists only for compatibility with older applications; use
+  the API result (`None` versus `HandRuntimeLimits`) to determine whether the
+  feature is available.
 
 ### Fingertip force estimate
 
@@ -161,10 +194,14 @@ one-callback-per-feedback-frame stream.
 
 - `set_max_joint_speed(speeds)`, `set_max_joint_accel(accels)`, and
   `set_max_finger_torque(torques)` configure SDK command limits.
-- `get_hardware_error_code()` and
-  `register_hardware_error_event_callback(callback)` report hardware faults.
-- `start_tactile_calibration()` / `clear_tactile_calibration()` manage tactile
-  calibration.
+- `get_hardware_error_code()` reports whether any finger has a blocking hardware
+  fault. `register_hardware_error_event_callback(callback)` receives subsequent
+  nonzero finger-error events with raw codes.
+- `start_tactile_calibration()` / `clear_tactile_calibration()` manage tactile calibration.
+  `get_hand_tactile_image()` returns `HandTactileImage`, whose fingertip tangential-force magnitude
+  is in N, whenever all online fingertips support it; otherwise it returns `None`. Calling
+  `start_tactile_calibration()` refreshes the current zero point, but is not a prerequisite for reading
+  this view.
 - `set_robot_model_from_urdf(urdf_path)` loads an optional robot model.
 
 ## Notes

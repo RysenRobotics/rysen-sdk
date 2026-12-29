@@ -69,11 +69,11 @@
 │   ├── Dockerfile.rysen_sdk.arm64
 │   └── README.md
 ├── docs
-│   ├── API_GUIDE_en.md
-│   ├── apexhand_1.0_tactile_array.md
-│   ├── apexhand_1.0_tactile_array_en.md
-│   ├── download_docker.md
-│   └── mitModeInstruction_en.md
+│   ├── API_GUIDE.md
+│   ├── APEXHAND_1.0_TACTILE_ARRAY.md
+│   ├── APEXHAND_1.0_TACTILE_ARRAY_CN.md
+│   ├── DOWNLOAD_DOCKER_CN.md
+│   └── MIT_MODE_INSTRUCTION.md
 ├── install_rysen_deps.sh
 ├── LICENSE
 ├── python
@@ -122,7 +122,7 @@
 
 在执行启动脚本之前，**必须确保您的系统中已安装与您处理器架构相匹配的 Docker，并且 Docker 后台服务（Daemon）正在运行。**
 
-> 🐳 Ubuntu 22.04 用户可参考详细教程：[Ubuntu 22.04 安装 Docker](docs/download_docker.md)。
+> 🐳 Ubuntu 22.04 用户可参考详细教程：[Ubuntu 22.04 安装 Docker](docs/DOWNLOAD_DOCKER_CN.md)。
 
 
 ### 1. 离线/弱网环境部署（网络正常可跳过）
@@ -306,9 +306,9 @@ ros2 run rysen_apexhand rysen_apexhand_ros_example_node_exe --ip 192.168.0.103
 
 ## 📚 更多信息
 
-* **ApexHand 1.0 触觉阵列说明**: Taxel 布局、有效索引及左右手掌心映射请参考 [docs/apexhand_1.0_tactile_array.md](docs/apexhand_1.0_tactile_array.md)
-* **SDK API 指南**: 公开 C++ API 参考、错误码与使用约定请参考 [docs/API_GUIDE_en.md](docs/API_GUIDE_en.md)（英文）
-* **MIT 模式使用说明**: 力矩上限、阻抗增益与 MIT 模式用法请参考 [docs/mitModeInstruction_en.md](docs/mitModeInstruction_en.md)（英文）
+* **ApexHand 1.0 触觉阵列说明**: Taxel 布局、有效索引及左右手掌心映射请参考 [docs/APEXHAND_1.0_TACTILE_ARRAY_CN.md](docs/APEXHAND_1.0_TACTILE_ARRAY_CN.md)
+* **SDK API 指南**: 公开 C++ API、固件/协议兼容性、固件升级安全要求、错误码与使用约定请参考 [docs/API_GUIDE.md](docs/API_GUIDE.md)（英文）
+* **MIT 模式使用说明**: 力矩上限、阻抗增益与 MIT 模式用法请参考 [docs/MIT_MODE_INSTRUCTION.md](docs/MIT_MODE_INSTRUCTION.md)（英文）
 * **C++ API 文档**: 参考 [cpp/README.md](cpp/README.md) 和 `cpp/rysen_example.cpp` 中的注释
 * **Python API 文档**: 参考 [python/README.md](python/README.md)
 * **ROS2 API 文档**: 参考 [ros2/rysen_apexhand/README.md](ros2/rysen_apexhand/README.md)

@@ -18,6 +18,7 @@
 #include <sstream>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -110,6 +111,7 @@ RysenApexHandNode::RysenApexHandNode(const rclcpp::NodeOptions& options) : Node(
   this->declare_parameter<std::string>("joint_states_topic", "joint_states");
   this->declare_parameter<std::string>("motor_states_topic", "motor_states");
   this->declare_parameter<std::string>("tactile_image_topic", "hand_tactile_forces");
+  this->declare_parameter<std::string>("hand_tactile_image_topic", "hand_tactile_image");
   this->declare_parameter<std::string>("hardware_errors_topic", "hardware_errors");
   this->declare_parameter<int>("qos_depth", 10);
   this->declare_parameter<bool>("publish_qos_reliable", true);
@@ -303,6 +305,7 @@ void RysenApexHandNode::AttachHandTopics(HandInstance* hand) {
   const std::string joint_states_suffix = this->get_parameter("joint_states_topic").as_string();
   const std::string motor_states_suffix = this->get_parameter("motor_states_topic").as_string();
   const std::string tactile_suffix = this->get_parameter("tactile_image_topic").as_string();
+  const std::string hand_tactile_image_suffix = this->get_parameter("hand_tactile_image_topic").as_string();
   const std::string hardware_errors_suffix = this->get_parameter("hardware_errors_topic").as_string();
   const int qos_depth = std::max(1, static_cast<int>(this->get_parameter("qos_depth").as_int()));
   const rclcpp::QoS pub_qos = QoSFromDepthAndReliable(qos_depth, this->get_parameter("publish_qos_reliable").as_bool());
@@ -312,6 +315,8 @@ void RysenApexHandNode::AttachHandTopics(HandInstance* hand) {
       ResolveTopicName(motor_states_suffix, "motor_states", prefix, hand->topic_key), pub_qos);
   hand->tactile_image_pub = this->create_publisher<rysen_apexhand_msgs::msg::HandTactileForces>(
       ResolveTopicName(tactile_suffix, "hand_tactile_forces", prefix, hand->topic_key), pub_qos);
+  hand->hand_tactile_image_pub = this->create_publisher<rysen_apexhand_msgs::msg::HandTactileImage>(
+      ResolveTopicName(hand_tactile_image_suffix, "hand_tactile_image", prefix, hand->topic_key), pub_qos);
   hand->hardware_errors_pub = this->create_publisher<rysen_apexhand_msgs::msg::HardwareErrors>(
       ResolveTopicName(hardware_errors_suffix, "hardware_errors", prefix, hand->topic_key), pub_qos);
   const rclcpp::QoS sub_qos =
@@ -355,6 +360,7 @@ void RysenApexHandNode::DetachHandTopics(HandInstance* hand) {
   hand->joint_states_pub.reset();
   hand->motor_states_pub.reset();
   hand->tactile_image_pub.reset();
+  hand->hand_tactile_image_pub.reset();
   hand->hardware_errors_pub.reset();
 }
 
@@ -403,10 +409,9 @@ rysen::ErrorCode RysenApexHandNode::ConnectToHand(const std::string& ip_norm, in
   if (!hand || !hand->sdk) {
     return rysen::ErrorCode::ERROR_CODE_COMM_ERROR;
   }
-  if (hand->sdk->IsConnected()) {
-    return rysen::ErrorCode::ERROR_CODE_OK;
-  }
-  const rysen::ErrorCode error = hand->sdk->Connect(ip_norm, static_cast<rysen::ConnectionType>(connection_type));
+  if (hand->sdk->IsConnected()) return rysen::ErrorCode::ERROR_CODE_OK;
+  const auto type = static_cast<rysen::ConnectionType>(connection_type);
+  const rysen::ErrorCode error = hand->sdk->Connect(ip_norm, type);
   if (error == rysen::ErrorCode::ERROR_CODE_OK) {
     hand->connected = true;
     CompleteSuccessfulConnection(hand);
@@ -1098,6 +1103,30 @@ void RysenApexHandNode::PublishTactileImage(HandInstance* hand, const rysen::Han
   msg->palm_center = ConvertTactileImage(image.palm_center);
 
   hand->tactile_image_pub->publish(*msg);
+  PublishHandTactileImage(hand);
+}
+
+void RysenApexHandNode::PublishHandTactileImage(HandInstance* hand) {
+  if (!hand || !hand->hand_tactile_image_pub || !hand->sdk) {
+    return;
+  }
+
+  rysen::HandTactileImage image;
+  if (hand->sdk->GetHandTactileImage(image) != rysen::ErrorCode::ERROR_CODE_OK) {
+    // This tactile view is unavailable when the connected device does not
+    // support it. The existing topic continues normally.
+    return;
+  }
+
+  rysen_apexhand_msgs::msg::HandTactileImage msg;
+  msg.stamp = ConvertTime(image.timestamp).stamp;
+  msg.index = ConvertFingerTactileImage(image.index_image);
+  msg.middle = ConvertFingerTactileImage(image.middle_image);
+  msg.ring = ConvertFingerTactileImage(image.ring_image);
+  msg.little = ConvertFingerTactileImage(image.little_image);
+  msg.thumb = ConvertFingerTactileImage(image.thumb_image);
+  msg.palm_center = ConvertTactileArrayImage(image.palm_center);
+  hand->hand_tactile_image_pub->publish(msg);
 }
 
 void RysenApexHandNode::PublishHardwareErrors(HandInstance* hand, const rysen::HardwareErrorCodes& hardware_errors) {
@@ -1160,6 +1189,26 @@ rysen_apexhand_msgs::msg::TactileImage RysenApexHandNode::ConvertTactileImage(co
   msg.tangential_forces.theta = tactile.tangential_forces.theta;
   msg.tangential_forces.magnitude = tactile.tangential_forces.magnitude;
 
+  return msg;
+}
+
+rysen_apexhand_msgs::msg::TactileArrayImage RysenApexHandNode::ConvertTactileArrayImage(
+    const rysen::TactileArrayImage& tactile) {
+  rysen_apexhand_msgs::msg::TactileArrayImage msg;
+  msg.width = tactile.width;
+  msg.height = tactile.height;
+  msg.gray_image = tactile.gray_image;
+  msg.tangential_forces.theta = tactile.tangential_forces.theta;
+  msg.tangential_forces.force_n = tactile.tangential_forces.force_n;
+  return msg;
+}
+
+rysen_apexhand_msgs::msg::FingerTactileImage RysenApexHandNode::ConvertFingerTactileImage(
+    const rysen::FingerTactileImage& finger_image) {
+  rysen_apexhand_msgs::msg::FingerTactileImage msg;
+  msg.prox_pad = ConvertTactileArrayImage(finger_image.prox_pad);
+  msg.mid_pad = ConvertTactileArrayImage(finger_image.mid_pad);
+  msg.dist_pad = ConvertTactileArrayImage(finger_image.dist_pad);
   return msg;
 }
 
@@ -1229,6 +1278,10 @@ std::string RysenApexHandNode::ErrorCodeToString(const rysen::ErrorCode& error) 
       return "Hardware error";
     case rysen::ErrorCode::ERROR_CODE_NETWORK_LATENCY_HIGH:
       return "Network latency high";
+    case rysen::ErrorCode::ERROR_CODE_FIRMWARE_UNSUPPORTED:
+      return "Firmware unsupported";
+    case rysen::ErrorCode::ERROR_CODE_SDK_UPDATE_REQUIRED:
+      return "SDK update required";
     default:
       return "Unknown error";
   }
